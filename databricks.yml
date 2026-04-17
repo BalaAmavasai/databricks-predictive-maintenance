@@ -1,0 +1,116 @@
+# Databricks Asset Bundle (DAB) configuration
+# Deploy with: databricks bundle deploy --target dev
+# Run with:    databricks bundle run pred_maint_pipeline --target dev
+
+bundle:
+  name: predictive_maintenance
+
+variables:
+  catalog:
+    description: Unity Catalog name
+    default: main
+  schema:
+    description: Schema / database name
+    default: predictive_maint
+  cluster_id:
+    description: Existing cluster ID (leave blank to use job cluster)
+    default: ""
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: ${workspace.host}
+
+  prod:
+    mode: production
+    workspace:
+      host: ${workspace.host}
+
+resources:
+  jobs:
+    pred_maint_pipeline:
+      name: "Predictive Maintenance — Full Pipeline"
+      description: >
+        End-to-end IoT predictive maintenance pipeline.
+        Developed by Bala Amavasai using Claude Code.
+
+      # Use a lightweight job cluster — no need for an always-on cluster
+      job_clusters:
+        - job_cluster_key: main_cluster
+          new_cluster:
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: "Standard_DS3_v2"          # Azure; change for AWS/GCP
+            num_workers: 2
+            spark_conf:
+              spark.databricks.delta.preview.enabled: "true"
+            data_security_mode: SINGLE_USER
+
+      tasks:
+        - task_key: setup
+          description: "Initialise catalog, schema, and directories"
+          notebook_task:
+            notebook_path: notebooks/01_setup_and_config
+            base_parameters:
+              catalog: ${var.catalog}
+              schema:  ${var.schema}
+          job_cluster_key: main_cluster
+
+        - task_key: generate_data
+          description: "Generate synthetic IoT sensor data"
+          depends_on:
+            - task_key: setup
+          notebook_task:
+            notebook_path: notebooks/02_iot_data_generator
+            base_parameters:
+              num_batches:      "20"
+              events_per_batch: "100"
+              batch_interval_s: "1"
+          job_cluster_key: main_cluster
+
+        - task_key: bronze_ingestion
+          description: "Ingest raw JSON events into Bronze Delta table"
+          depends_on:
+            - task_key: generate_data
+          notebook_task:
+            notebook_path: notebooks/03_bronze_streaming_ingestion
+            base_parameters:
+              trigger_mode: "availableNow"
+          job_cluster_key: main_cluster
+
+        - task_key: silver_features
+          description: "Clean and engineer features into Silver Delta table"
+          depends_on:
+            - task_key: bronze_ingestion
+          notebook_task:
+            notebook_path: notebooks/04_silver_feature_engineering
+          job_cluster_key: main_cluster
+
+        - task_key: ml_training
+          description: "Train Random Forest model and register in MLflow"
+          depends_on:
+            - task_key: silver_features
+          notebook_task:
+            notebook_path: notebooks/05_gold_ml_training
+            base_parameters:
+              n_estimators:  "200"
+              max_depth:     "10"
+              class_weight:  "balanced"
+          job_cluster_key: main_cluster
+
+        - task_key: real_time_scoring
+          description: "Score Silver stream and write predictions to Gold"
+          depends_on:
+            - task_key: ml_training
+          notebook_task:
+            notebook_path: notebooks/06_gold_real_time_scoring
+          job_cluster_key: main_cluster
+
+        - task_key: e2e_test
+          description: "Run end-to-end integration tests"
+          depends_on:
+            - task_key: real_time_scoring
+          notebook_task:
+            notebook_path: notebooks/08_end_to_end_test
+          job_cluster_key: main_cluster

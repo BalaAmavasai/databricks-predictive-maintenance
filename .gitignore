@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Databricks
+.databricks/
+*.dbc
+bundle.lock
+
+# Jupyter Notebooks checkpoints
+.ipynb_checkpoints/
+
+# MLflow
+mlruns/
+mlartifacts/
+
+# Data files (large)
+*.parquet
+*.csv
+*.json.gz
+
+# Secrets / credentials
+*.env
+secrets.cfg
+credentials.json
+
+# Claude Code
+.claude/
+
+# Logs
+*.log
+logs/
